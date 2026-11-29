@@ -238,6 +238,7 @@ class MediaProcessor {
             Result.success(outputAudioFile)
         } catch (e: Exception) {
             Log.e(TAG, "Audio extraction failed: ${e.message}", e)
+            AppLog.error(TAG, "Audio extraction failed: ${e.message}", e)
             Result.failure(e)
         } finally {
             if (muxerStarted) runCatching { muxer?.stop() }
@@ -291,6 +292,7 @@ class MediaProcessor {
                     arguments,
                     { completed ->
                         activeFfmpegSessions.remove(taskId)
+                        AppLog.info(TAG, "FFmpeg task $taskId completed with return code ${completed.returnCode}")
                         val result = if (ReturnCode.isSuccess(completed.returnCode) &&
                             outputFile.isFile && outputFile.length() > 0L
                         ) {
@@ -304,7 +306,7 @@ class MediaProcessor {
                         }
                         if (continuation.isActive) continuation.resume(result)
                     },
-                    null,
+                    { log -> AppLog.info(TAG, "FFmpeg: ${log.message}") },
                     { statistics ->
                         if (durationMs > 0L) {
                             onProgress?.invoke(
@@ -323,10 +325,12 @@ class MediaProcessor {
             }
 
             conversionResult.onFailure {
+                AppLog.error(TAG, "FFmpeg conversion failed for task $taskId: ${it.message}", it)
                 if (outputFile.exists()) outputFile.delete()
             }
             conversionResult
         } catch (error: Exception) {
+            AppLog.error(TAG, "FFmpeg setup failed for task $taskId: ${error.message}", error)
             if (outputFile.exists()) outputFile.delete()
             Result.failure(error)
         }
