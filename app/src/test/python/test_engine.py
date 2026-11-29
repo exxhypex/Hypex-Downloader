@@ -80,6 +80,26 @@ class TestHypexEngine(unittest.TestCase):
         self.assertTrue(needs_merge)
         self.assertEqual(pair, ["137", "bestaudio[ext=m4a][acodec^=mp4a]/bestaudio[acodec^=mp4a]"])
 
+    def test_non_h264_selected_format_uses_h264_fallback(self):
+        class FakeYdl:
+            def __init__(self, options):
+                pass
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def extract_info(self, url, download=False):
+                return {"formats": [
+                    {"format_id": "303", "vcodec": "vp9", "acodec": "none", "height": 1080}
+                ]}
+        engine = HypexEngine('/tmp/hypex_engine_test')
+        needs_merge, pair = engine._requires_native_merge(
+            FakeYdl, "https://example.com/video", "303"
+        )
+        self.assertTrue(needs_merge)
+        self.assertEqual(pair[0], "bestvideo[height<=1080][vcodec^=avc1]/bestvideo[vcodec^=avc1]")
+        self.assertIn("acodec^=mp4a", pair[1])
+
     def test_native_merge_adds_codec_filters_to_format_pairs(self):
         engine = HypexEngine('/tmp/hypex_engine_test')
         pair = engine._prefer_mux_compatible_codecs([
