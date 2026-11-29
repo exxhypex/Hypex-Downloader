@@ -5,6 +5,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.util.Log
+import com.exxhypex.hypexdownloader.core.logging.AppLog
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
 import kotlinx.coroutines.Dispatchers
@@ -160,6 +161,8 @@ class MediaProcessor {
             Result.success(outputFile)
         } catch (e: Exception) {
             Log.e(TAG, "Media merge failed: ${e.message}", e)
+            AppLog.error(TAG, "Media merge failed: ${e.message}", e)
+            AppLog.error(TAG, "Media merge failed: ${e.message}", e)
             Result.failure(e)
         } finally {
             if (muxerStarted) runCatching { muxer?.stop() }
