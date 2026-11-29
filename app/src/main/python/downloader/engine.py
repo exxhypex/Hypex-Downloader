@@ -5,6 +5,8 @@ Orchestrates yt-dlp initialization, media extraction, and downloads.
 import os
 import json
 import threading
+import logging
+import traceback
 from typing import Dict, Any, Optional, Callable
 
 from .extractor import MediaExtractor
@@ -35,7 +37,26 @@ class HypexEngine:
         self.cancellation = CancellationController()
         self._ydl_module = None
         self._version = "unavailable"
+        self.log_path = os.path.join(storage_dir, "logs", "hypex.log")
+        os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
+        self.logger = logging.getLogger("hypex.ytdlp")
+        self.logger.setLevel(logging.DEBUG)
+        self.logger.propagate = False
+        if not any(getattr(h, "baseFilename", None) == os.path.abspath(self.log_path) for h in self.logger.handlers):
+            handler = logging.FileHandler(self.log_path, encoding="utf-8")
+            handler.setFormatter(logging.Formatter("[%(asctime)s][%(levelname)s][yt-dlp] %(message)s"))
+            self.logger.addHandler(handler)
         self._initialized = True
+
+    class _YtDlpLogger:
+        def __init__(self, logger): self.logger = logger
+        def debug(self, message): self.logger.debug(str(message))
+        def info(self, message): self.logger.info(str(message))
+        def warning(self, message): self.logger.warning(str(message))
+        def error(self, message): self.logger.error(str(message))
+
+    def _log(self, level, message):
+        getattr(self.logger, level)(str(message))
 
     def _get_ydl_class(self):
         if self._ydl_module is None:
@@ -72,7 +93,8 @@ class HypexEngine:
     ) -> Dict[str, Any]:
         options = {
             "quiet": True,
-            "no_warnings": True,
+            "no_warnings": False,
+            "logger": self._YtDlpLogger(self.logger),
             "extract_flat": False,
             "ignoreerrors": False,
             "continuedl": True,
@@ -171,10 +193,14 @@ class HypexEngine:
                     None
                 )
                 if selected and selected.get("vcodec") not in (None, "none") and selected.get("acodec") in (None, "none"):
-                    if not str(selected.get("vcodec", "")).startswith("avc1"):
-                        raise RuntimeError(
-                            "Selected video codec is not supported by the native MP4 muxer; choose an H.264/AVC format"
-                        )
+                    video_codec = str(selected.get("vcodec", ""))
+                    if not video_codec.startswith("avc1"):
+                        height = int(selected.get("height") or 0)
+                        height_filter = "[height<=" + str(height) + "]" if height else ""
+                        compatible = "bestvideo" + height_filter + "[vcodec^=avc1]/bestvideo[vcodec^=avc1]"
+                        self._log("warning", "Selected " + selector + " uses " + video_codec +
+                                  "; switching to H.264 selector " + compatible)
+                        return True, [compatible, "bestaudio[ext=m4a][acodec^=mp4a]/bestaudio[acodec^=mp4a]"]
                     return True, [selector, "bestaudio[ext=m4a][acodec^=mp4a]/bestaudio[acodec^=mp4a]"]
         return False, []
 
@@ -203,7 +229,8 @@ class HypexEngine:
             if ydl_class is None:
                 raise RuntimeError("Bundled yt-dlp runtime is unavailable")
 
-            selector = format_selector or "best[ext=mp4]/best"
+            selector = format_selector or "bestvideo[vcodec^=avc1]+bestaudio[acodec^=mp4a]/best[ext=mp4]/best"
+            self._log("info", "Task " + task_id + " started; selector=" + selector + "; url=" + url)
             options = self._build_options(
                 task_id=task_id,
                 format_selector=selector,
@@ -218,9 +245,13 @@ class HypexEngine:
                     raise RuntimeError("Invalid separate video/audio format selection")
                 video_template = output_template.replace(".%(ext)s", ".video.%(ext)s")
                 audio_template = output_template.replace(".%(ext)s", ".audio.%(ext)s")
+                self._log("info", "Task " + task_id + ": video selector=" + pair[0])
                 video_file = self._download_one(ydl_class, dict(options, outtmpl=video_template), url, pair[0])
+                self._log("info", "Task " + task_id + ": video saved " + video_file)
                 try:
+                    self._log("info", "Task " + task_id + ": audio selector=" + pair[1])
                     audio_file = self._download_one(ydl_class, dict(options, outtmpl=audio_template), url, pair[1])
+                    self._log("info", "Task " + task_id + ": audio saved " + audio_file)
                 except Exception:
                     if os.path.exists(video_file):
                         os.remove(video_file)
@@ -252,6 +283,7 @@ class HypexEngine:
 
             raise RuntimeError("No compatible media format was found")
         except Exception as e:
+            self._log("error", "Task " + task_id + " failed: " + str(e) + "\n" + traceback.format_exc())
             if "DOWNLOAD_CANCELLED" in str(e):
                 err = DownloadCancelledError()
             else:
