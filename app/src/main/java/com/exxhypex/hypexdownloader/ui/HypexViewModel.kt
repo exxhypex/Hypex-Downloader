@@ -8,7 +8,6 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.exxhypex.hypexdownloader.core.logging.AppLog
 import com.exxhypex.hypexdownloader.core.model.DownloadStatus
 import com.exxhypex.hypexdownloader.core.model.DownloadTask
 import com.exxhypex.hypexdownloader.core.model.FormatItem
@@ -74,9 +73,6 @@ class HypexViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _engineDiagnostics = MutableStateFlow<Map<String, String>>(emptyMap())
     val engineDiagnostics: StateFlow<Map<String, String>> = _engineDiagnostics.asStateFlow()
-
-    private val _diagnosticLogs = MutableStateFlow("")
-    val diagnosticLogs: StateFlow<String> = _diagnosticLogs.asStateFlow()
 
     private val _selectedUpdateChannel = MutableStateFlow(updater.getPreferredChannel())
     val selectedUpdateChannel: StateFlow<UpdateChannel> = _selectedUpdateChannel.asStateFlow()
@@ -448,7 +444,7 @@ class HypexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun refreshLogs() {\n        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {\n            _diagnosticLogs.value = AppLog.read().takeLast(24000)\n        }\n    }\n\n    fun clearLogs() {\n        AppLog.clear()\n        refreshLogs()\n    }\n\n    private fun loadDiagnostics() {
+    private fun loadDiagnostics() {
         _engineDiagnostics.value = repository.engineBridge.getEngineDiagnostics()
     }
 }
