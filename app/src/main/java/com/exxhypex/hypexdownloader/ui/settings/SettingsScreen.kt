@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
@@ -64,6 +67,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -102,6 +106,8 @@ fun SettingsScreen(
     var showCookieDialog by remember { mutableStateOf(false) }
     var showBatteryGuidance by remember { mutableStateOf(false) }
     var showDiagnosticsDialog by remember { mutableStateOf(false) }
+    var showLogConsole by remember { mutableStateOf(false) }
+    val diagnosticLogs by viewModel.diagnosticLogs.collectAsStateWithLifecycle()
     var showLicensesDialog by remember { mutableStateOf(false) }
 
     var wifiOnly by remember { mutableStateOf(false) }
@@ -184,6 +190,34 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = { showDiagnosticsDialog = false }) {
                     Text("Close", color = NeonCyan)
+                }
+            },
+            containerColor = SurfaceDark
+        )
+    }
+
+    if (showLogConsole) {
+        AlertDialog(
+            onDismissRequest = { showLogConsole = false },
+            title = { Text("Diagnostic Console", fontWeight = FontWeight.Bold, color = TextPrimary) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().height(420.dp).verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = diagnosticLogs.ifBlank { "No logs yet. Start an extraction or download, then refresh." },
+                        color = TextSecondary,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        lineHeight = 14.sp
+                    )
+                }
+            },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = { viewModel.clearLogs() }) { Text("Clear", color = AccentRed) }
+                    TextButton(onClick = { viewModel.refreshLogs() }) { Text("Refresh", color = NeonCyan) }
+                    TextButton(onClick = { showLogConsole = false }) { Text("Close", color = TextSecondary) }
                 }
             },
             containerColor = SurfaceDark
@@ -755,6 +789,16 @@ fun SettingsScreen(
                         title = "Engine Diagnostics",
                         subtitle = "Inspect JVM memory, acceleration, and runtime stats",
                         onClick = { showDiagnosticsDialog = true }
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    SettingsRowItem(
+                        icon = Icons.Default.Terminal,
+                        title = "Live Log Console",
+                        subtitle = "yt-dlp • FFmpeg • HYPEX app logs",
+                        onClick = {
+                            viewModel.refreshLogs()
+                            showLogConsole = true
+                        }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     SettingsRowItem(
