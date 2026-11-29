@@ -13,6 +13,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import com.exxhypex.hypexdownloader.MainActivity
+import com.exxhypex.hypexdownloader.core.logging.AppLog
 import com.exxhypex.hypexdownloader.core.model.DownloadProgress
 import com.exxhypex.hypexdownloader.core.model.DownloadStatus
 import com.exxhypex.hypexdownloader.data.repository.DownloadRepository
@@ -123,6 +124,7 @@ class DownloadForegroundService : Service() {
                     (task.status == DownloadStatus.QUEUED || task.status == DownloadStatus.PAUSED)
                 ) {
                     activeTaskId = task.id
+                    AppLog.info("DownloadService", "Starting task ${task.id}: ${task.url}")
                     repository.markStatus(task.id, DownloadStatus.DOWNLOADING)
                     val lastPersistAt = AtomicLong(0L)
                     val lastNotificationAt = AtomicLong(0L)
@@ -149,11 +151,13 @@ class DownloadForegroundService : Service() {
 
                     if (result.isSuccess) {
                         val file = result.getOrThrow()
+                        AppLog.info("DownloadService", "Task ${task.id} completed: ${file.absolutePath}")
                         repository.markCompleted(task.id, file.absolutePath)
                         showCompletedNotification(task.title)
                     } else {
                         val error = result.exceptionOrNull()
                         val message = error?.message ?: "Download failed"
+                        AppLog.error("DownloadService", "Task ${task.id} failed: $message", error)
                         val latestStatus = repository.getDownloadById(task.id)?.status
                         if (latestStatus != DownloadStatus.PAUSED &&
                             latestStatus != DownloadStatus.CANCELLED &&
